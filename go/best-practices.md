@@ -75,6 +75,22 @@ Every Go project should provide a `Makefile` with consistent targets so contribu
 
 Use the project’s actual entry point and build output in the run and release recipes. Declare targets `.PHONY` and ensure failures from any build or test command fail the target.
 
+## Installation script
+
+Every Go project that publishes binaries should ship a universal `install.sh` at the repository root, so Linux and macOS users can install a release without a Go toolchain. Model it on the installers from established projects, such as [golangci-lint](https://github.com/golangci/golangci-lint/blob/master/install.sh) and Helm’s [get-helm-3](https://github.com/helm/helm/blob/main/scripts/get-helm-3), which share the same portable primitives ([shlib](https://github.com/client9/shlib)).
+
+Requirements for the script:
+
+- Stay POSIX: `#!/bin/sh` with `set -eu`, so the same file runs under `sh`, `dash`, `bash`, and `zsh`. Do not require a Go toolchain, and do not require root by default.
+- Accept a version selection from `VERSION` or `-v`, and fall back to the GitHub Releases API when the version is omitted. Release tags use a `v` prefix; normalize user input.
+- Detect the platform from `uname` and map it to GOOS/GOARCH-style names (`darwin`/`linux`, `amd64`/`arm64`). Support `OS` and `ARCH` overrides for CI and cross-machine installs, and fail with an actionable message on unsupported combinations.
+- Depend only on `curl` or `wget`, `tar`, `awk`, and a sha-256 utility (`sha256sum`, `shasum`, or `openssl`), preferring whichever is present.
+- Download the archive and its checksum file into a temporary directory, verify the checksum before extracting or writing anything outside that directory, and clean up through an `EXIT` trap. A truncated `curl | sh` run must never leave a half-installed binary.
+- Install into `BINDIR` (default `/usr/local/bin`, overridden by `-b` or the `BINDIR` environment variable) and use `sudo` only when the target directory is not writable by the current user. Print the installed path and the `--version` output, warn when `BINDIR` is not on `PATH`, and exit nonzero on every failure.
+- Name release artifacts `${BINARY}-${VERSION}-${OS}-${ARCH}.tar.gz` and publish a `checksums.txt` covering them, so `make release` output and the installer stay in agreement. Keep the binary anywhere inside the archive; the script locates it by name.
+
+Keep the canonical template as `go/install.sh` beside this guide, and copy it into each project’s repository root as `install.sh`, adjusting the `OWNER`, `REPO`, and `BINARY` constants so the installer matches the artifacts `make release` publishes. The template works as-is for testing; only the constants need adjusting per project.
+
 ## Tooling and dependencies
 
 - Keep `go.mod` and `go.sum` checked in for modules. Avoid adding dependencies for functionality that is simple to implement correctly with the standard library.
